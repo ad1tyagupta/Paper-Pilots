@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Paper Pilots: Office Dogfight</title>
+    <meta name="description" content="Fold, fly and fight through an open-plan office in a papercraft 3D dogfight." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M4 30 60 6 38 58 30 36Z' fill='%23fffaf0' stroke='%23333' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #d9c3a0; }
+      #boot { position: fixed; inset: 0; overflow:hidden; z-index: 50; text-align:center;
+        background: radial-gradient(ellipse at 50% 73%, #ffc366,transparent 50%),linear-gradient(#102638 4%,#2e4b60 27%,#ba6960 51%,#fa9650 69%,#152739 98%);
+        font: 800 min(2vh,1.35vw)/1.1 "Trebuchet MS",Arial,sans-serif; color:#fff0ca; transition:opacity .28s; }
+      #boot .poster { position:absolute; inset:0; width:100%; height:100%; }
+      #boot .mast { position:absolute; top:10%; width:100%; transform:rotate(-2deg); }
+      #boot strong { display:block; font:italic 1000 5.7em/.98 Impact,"Arial Black",sans-serif; letter-spacing:-.045em; text-shadow:0 .035em #a24a35,0 .085em #542c30,0 .13em .2em #11243677; }
+      #boot .sub { display:inline-block; margin-top:1.2em; font-size:1.23em; letter-spacing:.35em; padding:.36em 1.4em .36em 1.75em; background:#a0372a; clip-path:polygon(0 0,100% 0,96% 50%,100% 100%,0 100%,4% 50%); }
+      #boot .dispatch { position:absolute; bottom:8%; left:50%; width:min(27em,68vw); transform:translateX(-50%); }
+      #boot .runway { position:relative; height:.5em; margin-bottom:1em; background:#ffffff25; transform:skewX(-24deg); }
+      #bootbar { display:block; height:100%; width:2%; background:linear-gradient(to right,#ed8944,#ffe09d); box-shadow:0 0 12px #ff9b4580; transition:width .18s; }
+      #boot .status { display:flex; justify-content:space-between; font-size:.92em; letter-spacing:.085em; text-transform:uppercase; }
+      #boot .fly { transform-origin:50% 50%; animation:glide 2.6s ease-in-out infinite alternate; }
+      #boot .route { animation:drift 1.4s linear infinite; }
+      @keyframes glide { from { transform:translate(-12px,10px) rotate(-2deg); } to { transform:translate(14px,-15px) rotate(2deg); } }
+      @keyframes drift { to { stroke-dashoffset:-108; } }
+      @media(prefers-reduced-motion:reduce){ #boot .fly,#boot .route { animation:none; } }
+    </style>
+  </head>
+  <body>
+    <div id="boot">
+      <svg class="poster" viewBox="0 0 1440 810" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fffada"/><stop offset="1" stop-color="#ffab46"/></linearGradient>
+          <linearGradient id="paper" x2=".5" y2="1"><stop stop-color="#fffef9"/><stop offset="1" stop-color="#ffde9f"/></linearGradient>
+          <pattern id="lit" width="31" height="36" patternUnits="userSpaceOnUse">
+            <path fill="#fda962" opacity=".65" d="M4 2h6v9H4zM14 2h6v9h-6zM23 19h5v9h-5z"/>
+          </pattern>
+          <path id="skyline" d="M0 432h68v90h38v-49h38v-42h27v-58h4v58h27v42h27v98h47v-33h31v-18h50v18h30v58h62V477h45v-39h8v39h30v90h38v48h46v-53h67v68h53v-76h72v27h41v-98h62v-20h35v20h24v116h32v-73h53v-36h32v-93h4v93h31v36h27v60h20V455h45v-20h31v20h33v86h28v-69h43v-81h70v504H0Z"/>
+          <path id="star" d="M0 -9Q1 -1 7 0Q1 1 0 9Q-1 1 -7 0Q-1 -1 0 -9" fill="#fff3c2"/>
+        </defs>
+        <circle cx="720" cy="484" r="172" fill="url(#sun)"/>
+        <g fill="#ffdc9f" opacity=".46">
+          <path d="M0 316l310 24 122 23-295 -16zM1026 395l414 -76v40zM1237 267l203 -34v21zM0 406l443 34-443 9zM835 476l551 -66-159 37z"/>
+        </g>
+        <g fill="#ffefbd"><use href="#star" x="219" y="199"/><use href="#star" x="347" y="95"/><use href="#star" x="1187" y="134"/><use href="#star" x="1095" y="318"/><use href="#star" x="444" y="294"/><use href="#star" x="956" y="70"/></g>
+        <use href="#skyline" fill="#92444a" opacity=".56" transform="translate(1440,130) scale(-1,.87)"/>
+        <use href="#skyline" fill="#28374c" transform="translate(0,64)"/>
+        <use href="#skyline" fill="url(#lit)" transform="translate(0,64)" opacity=".7"/>
+        <path fill="#102335" d="M0 565h123v71h202v-42h79v70h122v-33h74v28h265v-24h118v26h150v-78h98v37h126v-87h110v312H0z"/>
+        <path class="route" d="M-60 587Q256 643 371 484C503 305 239 364 358 476Q427 542 629 467" fill="none" stroke="#ffe5a4" stroke-width="4" stroke-dasharray="18 9"/>
+        <g class="fly">
+          <path fill="#773730" opacity=".54" transform="translate(0 9)" d="M461 420L993 320 675 575 626 481 551 529 559 451Z"/>
+          <path fill="#c98653" d="M553 438L993 320 551 529Z"/>
+          <path fill="url(#paper)" d="M461 420L993 320 559 451Z"/>
+          <path fill="#fff8e6" d="M461 420L745 403 610 393Z"/>
+          <path fill="#9e583e" d="M551 529L993 320 626 481Z"/>
+          <path fill="url(#paper)" d="M590 460L993 320 675 575Z"/>
+          <path fill="#fff9e9" d="M590 460L993 320 709 463 675 575Z"/>
+          <path fill="#dbac78" d="M675 575L709 463 993 320 716 471Z"/>
+          <path fill="#b83e2d" d="M624 448L655 437 722 537 697 557Z M669 433L678 430 739 524 732 530Z M498 413L537 406 604 437 576 446Z M553 403L564 401 624 431 616 434Z"/>
+          <path fill="#fff" d="M590 460L993 320 595 465Z"/>
+        </g>
+      </svg>
+      <div class="mast"><strong>PAPER PILOTS</strong><span class="sub">OFFICE DOGFIGHT</span></div>
+      <div class="dispatch"><div class="runway"><i id="bootbar"></i></div><div class="status"><span id="bootmsg">Folding paper…</span><span id="bootpct">0%</span></div></div>
+    </div>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.opengame/
+.DS_Store
+# Read-only staging folder (source art, packs, references) — never shipped
+/Paper Pilots/
+.opengame/

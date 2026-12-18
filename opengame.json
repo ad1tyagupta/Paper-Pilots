@@ -1,0 +1,21 @@
+{
+  "$schema": "https://opengame.io/schema/opengame.json",
+  "title": "Paper Pilots: Office Dogfight",
+  "tagline": "auto",
+  "description": "Fold, fly and fight through an open-plan office. Dogfight rival paper planes and sticky-note drones, dodge coffee splashes that soak your wings, dry off in desk-fan wind tunnels, and take down the CEO's Cardboard Carrier.",
+  "genre": "auto",
+  "kind": "game",
+  "build": {
+    "command": "npm run build",
+    "output": "dist"
+  },
+  "controls": [
+    "keyboard",
+    "mouse"
+  ],
+  "players": "single",
+  "requires": {
+    "renderer": "webgl2",
+    "desktopOnly": true
+  }
+}
