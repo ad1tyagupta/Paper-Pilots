@@ -106,6 +106,28 @@ export function buildBoss(mats: MaterialBank, tex: TextureBank): BossModel {
   const edges: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
     const bank = side * 0.04;
+    // Crimson visor, layered armour and wing identification bands.
+    det.push(
+      tint(placed(new THREE.BoxGeometry(.77,.125,.07), [side*.43,1.34,2.99], [0,0,side*.21]),0xed2616),
+      tint(placed(boxUV(1.08,.13,.53,d), [side*.49,1.68,2.78], [0,0,side*.14]),0x482921),
+      tint(placed(new THREE.BoxGeometry(.11,.58,2.2), [side*1.23,-.27,2.45]),0x512b25),
+      tint(placed(new THREE.BoxGeometry(.12,.14,2.2), [side*1.24,-.18,2.45]),0xc52217),
+      tint(placed(new THREE.BoxGeometry(.19,.3,2.32), [side*11.72,1.92,.25],[0,0,-side*.16]),0x991e16)
+    );
+    for (let i=0; i<3; i++) {
+      const x = 8.06 + i*.47;
+      const y = .75 + (x-5.1)*.04;
+      det.push(tint(placed(new THREE.BoxGeometry(.31,.35,3.26), [side*x,y,.6],[0,0,bank]), i===1 ? 0xffcf54 : 0x442723));
+    }
+    // Serrated cream paper teeth set into the dark cheek panels.
+    for (let i=0; i<6; i++) {
+      det.push(tint(placed(new THREE.ConeGeometry(.16,.33,4),
+        [side*1.29,-.35,1.57+i*.35], [Math.PI,0,0]),0xffeacc));
+    }
+    for(let i=0;i<4;i++) {
+      det.push(tint(placed(new THREE.BoxGeometry(.12,.07,1.25),
+        [side*(3.07+i*.22),.95,.66]),0x362420));
+    }
     // Lapped card cheek panels and metal fasteners on the folded nose.
     det.push(
       tint(placed(new THREE.BoxGeometry(0.08, 0.55, 1.85), [side * 0.79, -0.09, 4.82], [0, -side * 0.405, 0]), 0xbc8b59),

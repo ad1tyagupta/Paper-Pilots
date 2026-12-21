@@ -111,12 +111,29 @@ export const PLAYER = {
   invulnRespawn: 2.5,
 };
 
+export const TRACKS = [
+  { id:'office', name:'Office Groove', cost:0, style:'Original · Pencil taps and marimba' },
+  { id:'night', name:'Night Shift', cost:850, style:'Synthwave · Pulsing bass' },
+  { id:'sky', name:'Sunday Skies', cost:1250, style:'Swing · Bright keys and brushes' },
+] as const;
+export type TrackId = typeof TRACKS[number]['id'];
+
 export const SKINS = [
   { id: 'plain', name: 'Original', cost: 0, swatch: '#fff9ea' },
   { id: 'airmail', name: 'Air Mail', cost: 300, swatch: 'repeating-linear-gradient(125deg,#ba3431 0 5px,#fff6df 5px 9px,#204c85 9px 14px,#fff6df 14px 18px)' },
   { id: 'blueprint', name: 'Blueprint', cost: 500, swatch: 'repeating-linear-gradient(90deg,#9bceee 0 1px,transparent 1px 7px),repeating-linear-gradient(#9bceee 0 1px,#225c99 1px 7px)' },
   { id: 'sunset', name: 'Sunset', cost: 700, swatch: 'linear-gradient(#ffc449,#f55738 52%,#692661 53%,#311c56)' },
   { id: 'jade', name: 'Jade Waves', cost: 900, swatch: 'repeating-radial-gradient(circle at 50% 100%,#086354 0 4px,#ffe096 4px 5px)' },
+  { id:'race', name:'Photo Finish', cost:400, swatch:'repeating-conic-gradient(#111 0 25%,ivory 0 50%) 0 0/12px 12px' },
+  { id:'lemon', name:'Citrus Pop', cost:550, swatch:'radial-gradient(#ffad00 30%,ivory 32% 42%,#059778 44%)' },
+  { id:'tiger', name:'Tiger Stripe', cost:650, swatch:'repeating-linear-gradient(65deg,#241617 0 4px,#ff8821 4px 13px)' },
+  { id:'frost', name:'Polar Glass', cost:750, swatch:'linear-gradient(45deg,#0562aa,#d8ffff,#3ccaff)' },
+  { id:'berry', name:'Cherry Check', cost:850, swatch:'repeating-conic-gradient(#b20b47 0 25%,#ffd0cd 0 50%) 0 0/15px 15px' },
+  { id:'circuit', name:'Live Wire', cost:1000, swatch:'repeating-linear-gradient(120deg,#052239 0 6px,#11f3cd 6px 8px)' },
+  { id:'koi', name:'Koi Pond', cost:1150, swatch:'radial-gradient(#e73824 30%,#ffebc7 32% 56%,#172339 57%)' },
+  { id:'cosmos', name:'Stardust', cost:1300, swatch:'linear-gradient(140deg,#10204f,#ab55e0,#0b0831)' },
+  { id:'viper', name:'Venom', cost:1450, swatch:'repeating-radial-gradient(#142719 0 4px,#b5f925 4px 6px)' },
+  { id:'deco', name:'Midnight Gold', cost:1650, swatch:'repeating-linear-gradient(45deg,#141119 0 5px,#ffc354 5px 7px)' },
   { id:'dart', name:'Red Baron', exclusive:true, cost:0, swatch:'linear-gradient(125deg,#ae172e 45%,#ffecd1 46% 55%,#ae172e 56%)' },
   { id:'glider', name:'Cirrus', exclusive:true, cost:0, swatch:'linear-gradient(125deg,#3187ce 45%,#cbffff 46% 55%,#3187ce 56%)' },
   { id:'stealth', name:'Eclipse', exclusive:true, cost:0, swatch:'linear-gradient(125deg,#100e25 45%,#ffc758 46% 55%,#100e25 56%)' },

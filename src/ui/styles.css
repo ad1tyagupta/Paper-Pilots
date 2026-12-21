@@ -309,3 +309,8 @@ h1, h2, h3 { margin: 0; font-weight: 900; text-transform: uppercase; letter-spac
 .slate[data-kind=home] { background:linear-gradient(transparent 55%,#091223bd); }
 .slate[data-kind=home] span { color:#fff3cf; letter-spacing:.14em; animation:home-title 2.35s ease-out both; }
 @keyframes home-title { from {opacity:0;letter-spacing:.04em} 28% {opacity:1} to {letter-spacing:.19em} }
+.hangar .swatches { grid-template-columns:repeat(8,1fr); gap:.45em; }
+.hangar .swatch { height:1.6em; }
+.modal .track { display:grid; grid-template-columns:1fr auto 7.5em; padding:.8em 0; border-top:1px dashed #69442280; }
+.track small { font-weight:500; }
+.hangar .buy-plane:enabled { background:#487b3d; color:white; }

@@ -209,7 +209,7 @@ export class Hud {
     setShown(node, count > 0);
   }
 
-  setBoss(visible: boolean, frac = 1, pods = 0) {
+  setBoss(visible: boolean, frac = 1, pods = 0, warning = '') {
     setShown(this.bossWrap, visible);
     if (!visible) return;
     const f = Math.round(frac * 200) / 200;
@@ -217,7 +217,8 @@ export class Hud {
       this.bossBar.style.clipPath = `inset(0 ${((1 - f) * 100).toFixed(2)}% 0 0)`;
       this.last.boss = f;
     }
-    setText(this.bossPods, pods > 0 ? `DESTROY WING PODS · ${pods} LEFT` : 'PODS DOWN · HIT THE HULL!');
+    setText(this.bossPods, warning || (pods > 2 ? `DESTROY WING PODS · ${pods} LEFT` :
+      pods ? `RAGE MODE · ${pods} ${pods === 1 ? 'POD' : 'PODS'} LEFT` : 'GOLD ENGINES · 2× DAMAGE'));
   }
 
   update(dt: number, s: HudState) {

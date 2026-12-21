@@ -299,7 +299,7 @@ export class EnemyManager {
       world.resolveSphere(e.pos, e.radius * 0.8, this.n);
 
       // ram the player
-      if (player.alive && dist < e.radius + 0.6) {
+      if (player.alive && e.pos.distanceToSquared(pp) < (e.radius + 0.6) ** 2) {
         ev.rammed(e);
         this.n.subVectors(e.pos, pp).normalize();
         e.pos.addScaledVector(this.n, 1.5);

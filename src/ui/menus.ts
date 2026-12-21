@@ -1,11 +1,11 @@
 // Cutting-Mat Hangar overlay, pause, results, settings, controls and credits.
-import { SKINS, type SkinId, PLANE_ORDER, PLANES, UPGRADES, type GameMode, type PlaneId } from '../config';
+import { TRACKS, type TrackId, SKINS, type SkinId, PLANE_ORDER, PLANES, UPGRADES, type GameMode, type PlaneId } from '../config';
 import { save } from '../state/save';
 import { el, ICONS, planeSvg, setShown } from './dom';
 
 export interface MenuCallbacks {
   practice: boolean;
-  theater(): void;
+  listen(track: TrackId): void;
   fly(mode: GameMode): void;
   selectPlane(id: PlaneId, skin: SkinId): void;
   resume(): void;
@@ -35,6 +35,7 @@ const PLANE_FILL: Record<PlaneId, string> = { dart: '#fbf8f0', glider: '#e9f1f7'
 
 export class Menus {
   hangar: HTMLDivElement;
+  private preview: PlaneId | null = null;
   private fleet = 0;
   private page = el('button','btn small fleet');
   private planesEl: HTMLDivElement;
@@ -62,7 +63,7 @@ export class Menus {
     this.planesEl = el('div', 'planes');
     this.planeInfo = el('div', 'plane-info');
     this.fleet = PLANE_ORDER.indexOf(save.data.selected) >= 4 ? 1 : 0;
-    this.page.onclick = () => { cb.click(); this.fleet = 1 - this.fleet; this.refresh(); };
+    this.page.onclick = () => { cb.click(); this.preview = null; this.fleet = 1 - this.fleet; this.refresh(); };
     sel.append(this.page, this.planesEl, this.planeInfo);
     left.append(sel, this.prints);
     const right = el('div', 'right');
@@ -78,7 +79,7 @@ export class Menus {
       b.addEventListener('click', () => { cb.click(); fn(); });
       return b;
     };
-    links.append(mk('Settings', () => this.openSettings()), mk('Controls', () => this.openControls()), mk('Credits', () => this.openCredits()), mk('▶ Cutscenes', () => cb.theater()));
+    links.append(mk('Settings', () => this.openSettings()), mk('Controls', () => this.openControls()), mk('Credits', () => this.openCredits()), mk('♫ Music', () => this.openMusic()));
     bottomLeft.append(this.scrapEl, links);
 
     const bottomRight = el('div', 'bottom-right');
@@ -135,12 +136,13 @@ export class Menus {
     const modal = el('div', 'modal card');
     this.modalBody = el('div', '');
     const close = el('button', 'btn', 'Close');
-    close.addEventListener('click', () => { cb.click(); setShown(this.modalBg, false); });
+    const dismiss = () => { cb.settingsChanged(); setShown(this.modalBg, false); };
+    close.addEventListener('click', () => { cb.click(); dismiss(); });
     const ca = el('div', 'actions');
     ca.append(close);
     modal.append(this.modalBody, ca);
     this.modalBg.append(modal);
-    this.modalBg.addEventListener('click', (e) => { if (e.target === this.modalBg) setShown(this.modalBg, false); });
+    this.modalBg.addEventListener('click', (e) => { if (e.target === this.modalBg) dismiss(); });
 
     this.clickToFly = el('div', 'click-to-fly hidden', '<div class="label" style="font-size:1.6em">CLICK TO TAKE CONTROL</div>');
 
@@ -155,7 +157,7 @@ export class Menus {
 
   showHangar(on: boolean) {
     setShown(this.hangar, on);
-    if (on) this.refresh();
+    if (on) { this.preview = null; this.refresh(); }
   }
 
   showPause(on: boolean) {
@@ -231,23 +233,27 @@ export class Menus {
   // ------------------------------------------------------------ hangar content
   refresh() {
     const d = save.data;
-    this.scrapEl.textContent = save.testFleet ? 'TEST FLIGHT · PROGRESS NOT SAVED' : `SCRAP POINTS: ${d.scrap.toLocaleString('en-US')}`;
+    this.scrapEl.textContent = save.testFleet ? `TEST · ${d.scrap.toLocaleString('en-US')} SCRAP · NOT SAVED` : `SCRAP POINTS: ${d.scrap.toLocaleString('en-US')}`;
     for (const b of this.modeBtns) b.classList.toggle('sel', b.dataset.mode === d.mode);
 
+    const current = this.preview ?? d.selected;
+    this.flyBtn.disabled = !!this.preview;
     this.planesEl.innerHTML = '';
     this.page.textContent = this.fleet ? '‹ Originals' : 'More planes ›';
     for (const id of PLANE_ORDER.slice(this.fleet*4,this.fleet*4+4)) {
       const p = PLANES[id];
       const owned = d.unlocked.includes(id);
-      const b = el('button', `btn plane-card interactive ${d.selected === id ? 'sel' : ''}`) as HTMLButtonElement;
+      const b = el('button', `btn plane-card interactive ${current === id ? 'sel' : ''}`) as HTMLButtonElement;
       b.innerHTML = `${planeSvg(id, PLANE_FILL[id])}<span>${p.name}</span><span class="cost">${owned ? (d.selected === id ? 'SELECTED' : 'OWNED') : `🔒 ${p.cost} SCRAP`}</span>`;
-      b.disabled = !owned && d.scrap < p.cost;
+
       b.title = owned ? p.blurb : `${p.blurb} Includes ${SKINS.find(s => s.id === id)?.name} skin. Unlock for ${p.cost} scrap`;
       b.addEventListener('click', () => {
         this.cb.click();
         if (!owned) {
-          if (!save.buyPlane(id)) return;
+          this.preview = id;
+          this.refresh();
         } else {
+          this.preview = null;
           save.data.selected = id;
           save.write();
         }
@@ -255,8 +261,31 @@ export class Menus {
       });
       this.planesEl.append(b);
     }
-    this.showPrint(d.equipped[d.selected]);
-    const sp = PLANES[d.selected];
+    const sp = PLANES[current];
+    if (this.preview) {
+      this.cb.selectPlane(current, current);
+      const signature = SKINS.find(s => s.id === current)!;
+      const buy = el('button', 'btn small buy-plane', `Buy · ${sp.cost} scrap`);
+      buy.disabled = d.scrap < sp.cost;
+      buy.onclick = () => {
+        this.cb.click();
+        if (save.buyPlane(current)) { this.preview = null; this.refresh(); }
+      };
+      const back = el('button', 'btn small', 'Back');
+      back.onclick = () => { this.cb.click(); this.preview = null; this.refresh(); };
+      const controls = el('div', 'print-row');
+      const paint = el('button', 'btn small', 'Original');
+      let signatureShown = true;
+      paint.onclick = () => {
+        this.cb.click();
+        signatureShown = !signatureShown;
+        this.cb.selectPlane(current, signatureShown ? current : 'plain');
+        paint.textContent = signatureShown ? 'Original' : '★ ' + signature.name;
+      };
+      controls.append(back, paint, buy);
+      this.prints.replaceChildren(el('strong', '', 'PREVIEW · ' + sp.name),
+        el('p', '', 'Includes ★ ' + signature.name + (buy.disabled ? ` · ${sp.cost - d.scrap} more scrap needed` : '')), controls);
+    } else this.showPrint(d.equipped[d.selected]);
     const pip = (v: number) => `<div class="pip"><i style="transform:scaleX(${Math.max(0.05, Math.min(1, v)).toFixed(2)})"></i></div>`;
     this.planeInfo.innerHTML = `<b>${sp.name.toUpperCase()}</b> · ${sp.blurb}
       <div class="stats">
@@ -324,6 +353,32 @@ export class Menus {
   private openModal(html: string) {
     this.modalBody.innerHTML = html;
     setShown(this.modalBg, true);
+  }
+
+  private openMusic(preview?: TrackId) {
+    const d = save.data;
+    this.openModal(`<div class="tape tl"></div><h2>Flight soundtrack</h2><b>${d.scrap} scrap points</b>`);
+    for (const t of TRACKS) {
+      const owned = d.ownedTracks.includes(t.id);
+      const current = d.track === t.id;
+      const row = el('div', 'row track');
+      const listen = el('button', 'btn small', preview === t.id ? 'Stop' : 'Listen');
+      if (current && d.settings.music && (!preview || preview === t.id)) {
+        listen.textContent = 'Playing';
+        listen.disabled = true;
+      }
+      listen.onclick = () => {
+        this.cb.click();
+        if (preview === t.id) { this.cb.settingsChanged(); this.openMusic(); }
+        else { this.cb.listen(t.id); this.openMusic(t.id); }
+      };
+      const use = el('button', 'btn small', current ? 'In use' : owned ? 'Use' : 'Buy · ' + t.cost);
+      use.disabled = current || (!owned && d.scrap < t.cost);
+      use.onclick = () => { this.cb.click(); save.selectTrack(t.id); this.cb.settingsChanged(); this.openMusic(); };
+      row.append(el('div', '', t.name + '<br><small>' + t.style + '</small>'), listen, use);
+      this.modalBody.append(row);
+    }
+    if (!d.settings.music) this.modalBody.append(el('p', '', 'Music is off in Settings. You can still preview tracks here.'));
   }
 
   openSettings() {

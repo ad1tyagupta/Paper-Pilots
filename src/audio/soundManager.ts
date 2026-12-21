@@ -1,6 +1,7 @@
 // Sound: plays optional ElevenLabs .mp3 files from public/assets/audio/ when they
 // exist (the build lists them, so missing files are never requested), and falls
 // back to tactile procedural Web Audio for everything else. Never throws.
+import type { TrackId } from '../config';
 import manifest from 'virtual:audio-manifest';
 
 export type Sfx =
@@ -35,6 +36,7 @@ class SoundManager {
   private volume = 0.8;
   private hostMuted = false;
   private paused = false;
+  private track: TrackId = 'office';
   private musicOn = true;
   private musicWanted = false;
   private musicSrc: AudioBufferSourceNode | null = null;
@@ -105,6 +107,12 @@ class SoundManager {
   setHostMuted(m: boolean) {
     this.hostMuted = m;
     this.applyGain();
+  }
+  setTrack(id: TrackId) {
+    if (id === this.track) return;
+    this.stopMusicInternal();
+    this.track = id;
+    if (this.musicWanted) this.startMusic();
   }
   setMusic(on: boolean) {
     this.musicOn = on;
@@ -347,7 +355,7 @@ class SoundManager {
   startMusic() {
     this.musicWanted = true;
     if (!this.ctx || !this.musicOn) return;
-    if (this.buffers.has('bgm_office.mp3')) {
+    if (this.track === 'office' && this.buffers.has('bgm_office.mp3')) {
       if (this.seqTimer != null) this.stopMusicInternal();
       if (this.musicSrc) return;
       const src = this.ctx.createBufferSource();
@@ -384,7 +392,8 @@ class SoundManager {
   private schedule() {
     const ctx = this.ctx;
     if (!ctx || this.paused) return;
-    const spb = 60 / 116 / 4; // sixteenth notes
+    const tempo = this.track === 'night' ? 132 : this.track === 'sky' ? 96 : 116;
+    const spb = 60 / tempo / 4; // sixteenth notes
     const chords = [[261.6, 329.6, 392.0], [220.0, 261.6, 329.6], [174.6, 220.0, 261.6], [196.0, 246.9, 293.7]];
     const bass = [65.4, 55.0, 43.7, 49.0];
     while (this.nextStep < ctx.currentTime + 0.12) {
@@ -392,16 +401,38 @@ class SoundManager {
       const s = this.step % 16;
       const bar = Math.floor(this.step / 16) % 4;
       const b = this.musicBus;
-      if (s === 0 || s === 8 || (s === 10 && bar % 2 === 1)) this.tone(120, t, 0.16, 'sine', 0.55, 48, b);
-      if (s === 4 || s === 12) this.noiseHit(t, 0.07, 'bandpass', 1800, 0.25, 900, 1.2, b);
-      if (s % 2 === 0) this.noiseHit(t, 0.025, 'highpass', 7000, s % 4 === 2 ? 0.12 : 0.06, undefined, 1, b);
-      if (s === 3 || s === 7 || s === 14) this.tone(820, t, 0.05, 'sine', 0.16, 700, b);
-      if (s === 0 || s === 6 || s === 10) this.tone(bass[bar], t, 0.22, 'triangle', 0.3, undefined, b);
-      if (s === 0 || s === 4 || s === 8 || s === 12) {
-        const c = chords[bar];
-        const n = c[(s / 4 + bar) % 3];
-        this.tone(n * 2, t, 0.2, 'sine', 0.1, undefined, b);
-        this.tone(n * 4, t, 0.08, 'sine', 0.03, undefined, b);
+      if (this.track === 'night') {
+        const root = [73.42, 58.27, 87.31, 65.41][bar];
+        if (s % 4 === 0) this.tone(142,t,.19,'sine',.48,45,b);
+        if (s % 4 === 2) this.noiseHit(t,.047,'highpass',6400,.12,undefined,1,b);
+        if (!(s%2)) this.tone(root*(s%4 ? 2 : 1),t,.19,'triangle',.25,undefined,b);
+        const step = [0,7,12,15,19,15,12,7][Math.floor(s/2)];
+        if (s%2 && s!==7) this.tone(root*4*2**(step/12),t,.16,'triangle',.085,undefined,b);
+        if (s===4 || s===12) this.noiseHit(t,.115,'bandpass',2100,.18,950,1,b);
+      } else if (this.track === 'sky') {
+        const swing = t + (s%4===2 ? .045 : 0);
+        const chord = [[293.66,349.23,440,523.25],[246.94,293.66,349.23,493.88],
+          [261.63,329.63,392,493.88],[277.18,329.63,392,440]][bar];
+        if (!(s%4)) this.tone([73.42,98,65.41,55][bar]*(s===8?1.5:1),t,.33,'triangle',.25,undefined,b);
+        if (s===4 || s===12) this.noiseHit(t,.18,'highpass',4600,.105,undefined,1,b);
+        if (s===0 || s===6 || s===12) for (const note of chord) this.tone(note,swing,.32,'sine',.07,undefined,b);
+        if (s===2 || s===6 || s===8 || s===14) {
+          const f=chord[(bar+[0,1,3,2][Math.floor(s/4)])%4]*2;
+          this.tone(f,swing,.26,'sine',.11,undefined,b);
+          this.tone(f*2,swing,.045,'triangle',.035,undefined,b);
+        }
+      } else {
+        if (s === 0 || s === 8 || (s === 10 && bar % 2 === 1)) this.tone(120, t, 0.16, 'sine', 0.55, 48, b);
+        if (s === 4 || s === 12) this.noiseHit(t, 0.07, 'bandpass', 1800, 0.25, 900, 1.2, b);
+        if (s % 2 === 0) this.noiseHit(t, 0.025, 'highpass', 7000, s % 4 === 2 ? 0.12 : 0.06, undefined, 1, b);
+        if (s === 3 || s === 7 || s === 14) this.tone(820, t, 0.05, 'sine', 0.16, 700, b);
+        if (s === 0 || s === 6 || s === 10) this.tone(bass[bar], t, 0.22, 'triangle', 0.3, undefined, b);
+        if (s === 0 || s === 4 || s === 8 || s === 12) {
+          const c = chords[bar];
+          const n = c[(s / 4 + bar) % 3];
+          this.tone(n * 2, t, 0.2, 'sine', 0.1, undefined, b);
+          this.tone(n * 4, t, 0.08, 'sine', 0.03, undefined, b);
+        }
       }
       this.nextStep += spb;
       this.step++;

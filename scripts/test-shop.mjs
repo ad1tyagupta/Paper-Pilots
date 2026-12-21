@@ -1,0 +1,60 @@
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+
+const browser = await chromium.launch({ channel: 'chrome' });
+try {
+  const page = await browser.newPage({viewport:{width:1280,height:720}});
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.context().setOffline(true);
+  await page.goto(new URL('../Paper-Pilots-Offline.html?pptest',import.meta.url).href);
+  const ready = () => page.locator('#boot').waitFor({state:'detached'});
+  await ready();
+  const data = () => page.evaluate(() => window.__pp.save.data);
+  const card = page.locator('.plane-card').filter({hasText:'Wide Glider'});
+  const buy = page.locator('.buy-plane');
+  const button = name => page.getByRole('button',{name,exact:true});
+  const credit = amount => page.evaluate(n => window.__pp.save.addScrap(n),amount);
+  assert.equal(await page.locator('.hangar').getByText(/Cutscenes/).count(),0);
+  assert.equal((await data()).track,'office');
+  await card.click();
+  assert.ok(await buy.isDisabled());
+  await credit(1000);
+  await card.click();
+  assert.equal((await data()).scrap,1000);
+  assert.equal((await data()).selected,'dart');
+  await buy.click();
+  assert.equal((await data()).scrap,200);
+  assert.equal((await data()).selected,'glider');
+  assert.equal((await data()).equipped.glider,'glider');
+  await credit(4000);
+  const prints = page.locator('.swatch');
+  assert.equal(await prints.count(),16);
+  for(let i=5;i<15;i++) await prints.nth(i).click();
+  assert.equal((await data()).scrap,4200);
+  await button('Buy · 1650 scrap').click();
+  await button('♫ Music').click();
+  for (const [index,cost,id] of [[1,850,'night'],[2,1250,'sky']]) {
+    const row=page.locator('.track').nth(index);
+    const before = await data();
+    await row.getByText('Listen').click();
+    await page.waitForFunction(()=>document.body.innerText.toLowerCase().includes('stop'));
+    assert.deepEqual(await data(),before);
+    await row.getByText('Buy · '+cost).click();
+    assert.equal((await data()).track,id);
+    assert.equal((await data()).scrap,before.scrap-cost);
+  }
+  await page.reload();
+  await ready();
+  const after=await data();
+  assert.equal(after.track,'sky');
+  assert.deepEqual(after.ownedTracks,['office','night','sky']);
+  assert.equal(after.equipped.glider,'deco');
+  await button('♫ Music').click();
+  await page.locator('.track').first().getByText('Use').click();
+  assert.equal((await data()).track,'office');
+  assert.equal((await data()).scrap,450);
+  assert.deepEqual(errors,[]);
+  console.log('Hangar previews, purchases, soundtrack and saved choices passed.');
+} finally { await browser.close(); }

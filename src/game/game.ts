@@ -47,6 +47,8 @@ export class Game {
   private inReel = false;
   get shot() { return this.cinema.kind; }
   private cleanWave = true;
+  private hullContactGrace = 0;
+  private rocketGrace = 0;
   private charge = 0;
   private perfect = false;
   private missDelay = 0;
@@ -152,6 +154,7 @@ export class Game {
   }
 
   start(mode: GameMode, planeId: PlaneId, practice = false) {
+    this.rocketGrace = this.hullContactGrace = 0;
     this.practice = practice;
     this.inReel = this.triplePending = this.repairShot = false;
     this.killTimes.length = 0;
@@ -354,6 +357,7 @@ export class Game {
     const dt = p.dodgeLeft > 0 ? real * (1 - 0.72 * Math.sin(Math.PI * p.dodgeLeft / PLAYER.dodgeDuration)) : real;
     this.time += real;
     this.simTime += dt;
+    this.rocketGrace = Math.max(0, this.rocketGrace - dt);
     const t = this.simTime;
     p.fireCooldown = Math.max(0, p.fireCooldown - dt);
     this.missDelay = Math.max(0, this.missDelay - dt);
@@ -415,23 +419,27 @@ export class Game {
     this.enemies.update(dt, t, p, this.world, this.weapons, this.fx, {
       enemyFired: e => sound.play('enemyShot', 0.62 / (1 + e.pos.distanceToSquared(p.pos) * 0.0016)),
       rammed: (e) => {
-        const d = p.takeDamage(9);
+        const d = p.takeDamage(p.maxIntegrity * 0.5, false);
         if (d > 0) { this.hud.damage(); this.chase.kick(0.5); sound.play('playerHit'); }
-        this.damageEnemy(e, 3, p);
+        this.damageEnemy(e, e.hp, p);
       },
     }, diff);
     this.boss.update(dt, p, this.weapons, this.enemies, this.fx, {
       telegraph: (k) => {
         sound.play('warning');
-        this.hud.flashToast(k === 'rockets' ? '⚠ ROCKET PODS ARMING!' : '⚠ DART BARRAGE INCOMING!', 1.1);
+        this.hud.flashToast('⚠ ' + this.boss.warning, k === 'ram' ? 1.8 : 1.2);
       },
       fired: () => sound.play('whoosh', 0.7),
     });
     if (this.boss.alive && p.alive && this.boss.touches(p.pos, 0.5)) {
-      const d = p.takeDamage(12);
+      // Count a scrape across several parts of the hull as one crash.
+      const d = this.hullContactGrace > 0 || p.dodgeLeft > 0 ? 0 : p.takeDamage(p.maxIntegrity * 0.5, false);
+      this.hullContactGrace = 0.4;
       if (d > 0) { this.hud.damage(); this.chase.kick(0.6); sound.play('playerHit'); }
       this.tmp.subVectors(p.pos, this.boss.pos).normalize();
       p.pos.addScaledVector(this.tmp, 2);
+    } else {
+      this.hullContactGrace = Math.max(0, this.hullContactGrace - dt);
     }
     if (this.cinema.kind) return this.playScene(real, p, this.cinema.kind);
     this.waves.update(dt, this.enemies, this.boss, this.office.enemySpawns, p.pos, {
@@ -576,7 +584,7 @@ export class Game {
       overdrive: p.overdrive,
       homingReady: this.homingCharges,
     });
-    if (this.boss.alive) this.hud.setBoss(true, this.boss.totalHp / this.boss.totalMax, this.boss.podsAlive);
+    if (this.boss.alive) this.hud.setBoss(true, this.boss.totalHp / this.boss.totalMax, this.boss.podsAlive, this.boss.warning);
     this.arrowTargets.length = 0;
     for (const e of this.enemies.all) if (e.alive) this.arrowTargets.push(e);
     if (this.boss.alive) this.arrowTargets.push({ pos: this.boss.pos, boss: true });
@@ -647,7 +655,7 @@ export class Game {
   }
 
   private isBossTarget(t: Homable) {
-    return t === this.boss || this.boss.targets.some(pod => pod === t);
+    return t === this.boss || this.boss.engines.some(engine => engine === t) || this.boss.targets.some(pod => pod === t);
   }
 
   /** Nearest live target (enemy or boss pod/hull) optionally inside a forward cone. */
@@ -673,14 +681,14 @@ export class Game {
     // including when the wings extend outside the normal aim cone.
     let candidate: (Homable & { vel: THREE.Vector3 }) | null = null;
     let score = -Infinity;
-    const targets = b.podsAlive ? b.targets : [b];
+    const targets = b.podsAlive ? b.targets : b.exposedTargets;
     for (const t of targets) {
       if (!t.alive) continue;
       const d2 = from.distanceToSquared(t.pos);
       if (d2 > maxDist * maxDist) continue;
       const dot = fwd ? this.tmp.subVectors(t.pos, from).normalize().dot(fwd) : 0;
       if (fwd && dot < (centered ? 0.52 : 0.948)) continue;
-      const rank = fwd ? dot + (this.locked === t ? 0.03 : 0) : -d2;
+      const rank = fwd ? dot + (this.locked === t && b.podsAlive ? 0.03 : 0) : -d2;
       if (rank <= score || this.world.segment(from, t.pos, 0.05) < 1) continue;
       score = rank;
       candidate = t;
@@ -697,7 +705,9 @@ export class Game {
     const drop = this.boss.podWorld(index, this.tmp);
     drop.y = Math.max(8.6, drop.y - 1.6);
     this.pickups.spawn('repair', drop, 75);
-    this.hud.flashToast(this.boss.podsAlive ? 'POD DOWN! GREEN + FOR FULL REPAIR' : 'ESCORTS INCOMING! HIT THE HULL!', 2);
+    const left = this.boss.podsAlive;
+    this.hud.flashToast(left === 0 ? 'GOLD ENGINES TAKE 2× DAMAGE!' :
+      left === 2 ? 'RAGE MODE! FASTER ATTACKS' : 'POD DOWN! GREEN + FOR FULL REPAIR', 1.6);
   };
 
   private missileHitsPlane(rocket: Shot, p: Player, prev: THREE.Vector3) {
@@ -743,10 +753,10 @@ export class Game {
           s.active = false;
           continue;
         }
-        this.fx.emit(hit.part === 'pod' ? 'spark' : 'paper', s.pos, 4);
+        this.fx.emit(hit.part === 'body' ? 'paper' : 'spark', s.pos, hit.part === 'engine' ? 9 : 4);
         this.hud.hitMarker(r === 'dead');
         sound.play('hit', hit.part === 'pod' ? 0.7 : 0.45);
-        this.score += hit.part === 'pod' ? 15 : 10;
+        this.score += hit.part === 'engine' ? 20 : hit.part === 'pod' ? 15 : 10;
         if (r === 'dead') {
           this.cut('crash', this.boss.pos);
           return;
@@ -791,7 +801,10 @@ export class Game {
             continue;
           }
           s.active = false;
+          // A tight cluster should not take a whole life in one frame.
+          if (s.kind === 'rocket' && this.rocketGrace > 0) continue;
           const d = p.takeDamage(s.damage, false);
+          if (d && s.kind === 'rocket') this.rocketGrace = 0.55;
           if (d > 0) {
             this.hud.damage();
             this.chase.kick(s.kind === 'rocket' ? 0.55 : 0.3);
@@ -942,6 +955,8 @@ export class Game {
       wet: () => this.player?.makeWet(),
       state: () => ({
         wet: this.player?.wet, speed: this.player?.speed, integrity: this.player?.integrity, pos: this.player?.pos.toArray(),
+        carrier: this.boss.alive ? { pods: this.boss.podsAlive, warning: this.boss.warning,
+          enginesExposed: !this.boss.podsAlive && !this.boss.isDying } : null,
         wave: this.waves.wave, waveState: this.waves.state, enemies: this.enemies.aliveCount, boss: this.boss.alive, score: this.score,
         scrapKills: this.scrapKills, shots: this.shotsFired, hits: this.shotsHit, lives: this.lives, over: this.over, running: this.running,
       }),

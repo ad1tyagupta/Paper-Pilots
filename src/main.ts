@@ -132,6 +132,7 @@ async function boot() {
   };
   const applySettings = () => {
     sound.setVolume(save.data.settings.volume);
+    sound.setTrack(save.data.track);
     sound.setMusic(save.data.settings.music);
   };
 
@@ -147,7 +148,7 @@ async function boot() {
   }, toHangar);
 
   const menus = new Menus(uiRoot, {
-    theater: () => reel.open(),
+    listen: track => { sound.setTrack(track); sound.setMusic(true); sound.startMusic(); },
     practice,
     fly,
     selectPlane: (id, skin) => {

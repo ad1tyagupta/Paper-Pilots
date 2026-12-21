@@ -1,6 +1,6 @@
-// Wave 5 boss: THE CEO'S CARDBOARD CARRIER. Patrols the office,
+// Wave 5 boss: THE CEO'S CARDBOARD CARRIER. Pursues the pilot,
 // telegraphs rocket volleys and dart barrages with warning
-// signs, and drops sticky-note parachute minions. Pods must go first.
+// signs, and calls at most two escorts. Pods must go first.
 import * as THREE from 'three';
 import { BOSS } from '../config';
 import type { Player } from '../flight/player';
@@ -11,13 +11,15 @@ import { buildBoss, type BossModel } from '../scene/models/boss';
 import type { TextureBank } from '../scene/textures';
 import type { EnemyManager } from './enemies';
 
-export type BossHit = { part: 'pod'; index: number } | { part: 'body' };
+export type BossHit = { part: 'pod'; index: number } | { part: 'body' | 'engine' };
 
 export interface BossEvents {
-  telegraph(kind: 'rockets' | 'barrage'): void;
+  telegraph(kind: 'rockets' | 'barrage' | 'ram'): void;
 
   fired(): void;
 }
+
+const MISSILE_SPEED_SCALE = 2.5;
 
 const BODY_SPHERES: [number, number, number, number][] = [
   [0, 0, 4.4, 1.5], [0, 0.2, 1.8, 1.7], [0, 0, -0.9, 1.6], [0, 0.3, -3.6, 1.5],
@@ -31,7 +33,7 @@ export class Boss {
   pos = new THREE.Vector3();
   fwd = new THREE.Vector3(0, 0, 1);
   readonly vel = new THREE.Vector3();
-  private readonly speed = 2.1 * 1.12;
+  private readonly speed = 5.18;
   hp = BOSS.bodyHp;
   maxHp = BOSS.bodyHp;
   podHp = [0, 0, 0, 0];
@@ -39,12 +41,7 @@ export class Boss {
     pos: new THREE.Vector3(), vel: new THREE.Vector3(), alive: false,
   }));
   podMax = BOSS.podHp;
-  private route = new THREE.CatmullRomCurve3([
-    [52,10.5,27], [52,10.8,2], [40,10.6,-28], [0,10,-32],
-    [-48,10,-27], [-53,10.5,4], [-38,10,31], [0,10.6,30], [42,10.5,35],
-  ].map(([x,y,z]) => new THREE.Vector3(x,y,z)), true);
-  private routeLength = this.route.getLength();
-  private a = 0;
+  private bank = 0;
   private attackTimer = 3;
   private telegraphT = 0;
   private pending: 'rockets' | 'barrage' | null = null;
@@ -54,6 +51,24 @@ export class Boss {
   private flash = 0;
   private dying = false;
   private scaleHp = 1;
+  private escortsSent = 0;
+  private escortDelay = 0;
+  private ram: 'turn' | 'charge' | 'recover' = 'recover';
+  private ramTimer = 0;
+  private ramGoal = new THREE.Vector3();
+  private engineLights = new THREE.Group();
+  readonly engines = [-3.4, 3.4].map(x => ({
+    x, pos: new THREE.Vector3(), vel: new THREE.Vector3(), alive: false,
+  }));
+  readonly exposedTargets = [this, ...this.engines];
+
+  get warning() {
+    if (this.ram === 'turn') return 'RAM INCOMING! BANK AWAY';
+    if (this.ram === 'charge') return 'DODGE THE CARRIER!';
+    if (this.pending === 'rockets') return 'MISSILE LOCK! TURN SHARPLY';
+    if (this.pending) return 'BARRAGE! CHANGE ALTITUDE';
+    return '';
+  }
   private tmp = new THREE.Vector3();
   private tmp2 = new THREE.Vector3();
   private dir = new THREE.Vector3();
@@ -61,6 +76,17 @@ export class Boss {
 
   constructor(mats: MaterialBank, tex: TextureBank) {
     this.model = buildBoss(mats, tex);
+    const ring = new THREE.TorusGeometry(0.92, 0.095, 6, 28);
+    const amber = new THREE.MeshBasicMaterial({ color: 0xffb11c, toneMapped: false });
+    for (const {x} of this.engines) {
+      for (const z of [-0.82, 2.96]) {
+        const light = new THREE.Mesh(ring, amber);
+        light.position.set(x, 0.2, z);
+        this.engineLights.add(light);
+      }
+    }
+    this.model.root.add(this.engineLights);
+    this.engineLights.visible = false;
     this.model.root.visible = false;
   }
 
@@ -71,7 +97,9 @@ export class Boss {
     return this.maxHp + this.podMax * 4;
   }
   get podsAlive() {
-    return this.podHp.filter((h) => h > 0).length;
+    let count = 0;
+    for (const hp of this.podHp) if (hp > 0) count++;
+    return count;
   }
   get isDying() {
     return this.dying;
@@ -79,6 +107,10 @@ export class Boss {
 
   spawn(hpScale = 1) {
     this.scaleHp = hpScale;
+    this.escortsSent = this.escortDelay = this.ramTimer = 0;
+    this.ram = 'recover';
+    this.engineLights.visible = false;
+    this.volleyTimer = 0;
     this.alive = true;
     this.dying = false;
     this.maxHp = this.hp = BOSS.bodyHp * hpScale;
@@ -91,7 +123,7 @@ export class Boss {
       prop.rotation.set(0,0,0);
     }
     this.model.pods.forEach((p) => (p.visible = true));
-    this.a = 0;
+    this.bank = 0;
     this.attackIdx = 0;
     this.flash = 0;
     this.model.body.scale.setScalar(1);
@@ -102,7 +134,10 @@ export class Boss {
     this.volley = 0;
     this.model.root.visible = true;
     this.model.root.rotation.set(0, 0, 0);
-    this.place(0);
+    this.pos.set(52, 10.5, 27);
+    this.fwd.set(0, 0, -1);
+    this.vel.copy(this.fwd).multiplyScalar(this.speed);
+    this.syncPose(0, 0);
 
   }
 
@@ -112,17 +147,39 @@ export class Boss {
     this.model.root.visible = false;
   }
 
-  private place(dt: number) {
-    this.a = (this.a + dt * this.speed / this.routeLength) % 1;
-    this.route.getPointAt(this.a, this.pos);
-    this.route.getTangentAt(this.a, this.fwd);
-    this.route.getTangentAt((this.a + 3 / this.routeLength) % 1, this.tmp);
-    this.vel.copy(this.fwd).multiplyScalar(this.speed);
-    const bank = this.fwd.x * this.tmp.z - this.fwd.z * this.tmp.x;
+  private pursue(dt: number, player: Player) {
+    const speed = this.speed * (this.podsAlive <= 2 ? 1.2 : 1);
+    // Lead a distant pilot, but let a close pass beat the carrier's turn.
+    const lead = Math.min(1.6, this.pos.distanceTo(player.pos) / 32);
+    const goal = this.tmp.copy(player.pos).addScaledVector(player.vel, lead);
+    if (!player.alive) goal.set(0, 10, 0);
+    // Leave enough room for the wings and a full turn near office walls.
+    goal.x = THREE.MathUtils.clamp(goal.x, -48, 48);
+    goal.z = THREE.MathUtils.clamp(goal.z, -28, 28);
+    goal.y = THREE.MathUtils.clamp(goal.y + 1.2, 9, 11.7);
+    this.dir.subVectors(goal, this.pos);
+    const yaw = Math.atan2(this.fwd.x, this.fwd.z);
+    const delta = Math.atan2(this.dir.x, this.dir.z) - yaw;
+    const turn = THREE.MathUtils.clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -1.15, 1.15);
+    const angle = yaw + turn * dt;
+    const pitch = THREE.MathUtils.clamp(this.dir.y / 12, -0.13, 0.13);
+    this.fwd.set(Math.sin(angle), pitch, Math.cos(angle)).normalize();
+    this.vel.copy(this.fwd).multiplyScalar(speed);
+    this.pos.addScaledVector(this.vel, dt);
+    this.bank = THREE.MathUtils.damp(this.bank, -turn * 0.13, 4, dt);
+    this.syncPose(this.bank * 2, dt);
+  }
+
+  private syncPose(bank: number, dt: number) {
     this.model.root.position.copy(this.pos);
     this.e.set(-Math.asin(this.fwd.y), Math.atan2(this.fwd.x, this.fwd.z), THREE.MathUtils.clamp(bank * 0.5, -0.12, 0.12), 'YXZ');
     this.model.root.quaternion.setFromEuler(this.e);
     this.model.root.updateMatrixWorld();
+    for (const engine of this.engines) {
+      engine.alive = this.engineLights.visible;
+      this.local(engine.x, 0.2, 1, engine.pos);
+      engine.vel.copy(this.vel);
+    }
     for (let i = 0; i < 4; i++) {
       const target = this.targets[i];
       target.alive = this.podHp[i] > 0;
@@ -152,6 +209,14 @@ export class Boss {
       this.podWorld(i, this.tmp);
       if (segSphere(a, b, this.tmp, 0.95 + pad)) return { part: 'pod', index: i };
     }
+    if (this.engineLights.visible) {
+      for (const engine of this.engines) {
+        for (const z of [-0.25, 1, 2.45]) {
+          this.local(engine.x, 0.2, z, this.tmp);
+          if (segSphere(a, b, this.tmp, 1.05 + pad)) return { part: 'engine' };
+        }
+      }
+    }
     for (const s of BODY_SPHERES) {
       this.local(s[0], s[1], s[2], this.tmp);
       if (segSphere(a, b, this.tmp, s[3] + pad)) return { part: 'body' };
@@ -170,7 +235,7 @@ export class Boss {
   }
 
   damage(hit: BossHit, amount: number, fx: Effects, onDestroyed: (index: number) => void) {
-    if (hit.part === 'body' && this.podsAlive) return 'shield';
+    if (hit.part !== 'pod' && this.podsAlive) return 'shield';
     this.flash = 0.12;
     if (hit.part === 'pod') {
       if (!this.podHp[hit.index]) return 'shield';
@@ -182,7 +247,11 @@ export class Boss {
         this.podWorld(hit.index, this.tmp);
         fx.explosion(this.tmp, true);
         fx.emit('paper', this.tmp, 30);
+        if (this.podsAlive === 2) this.attackTimer = Math.min(this.attackTimer, 2);
         if (!this.podsAlive) {
+          this.engineLights.visible = true;
+          for (const engine of this.engines) engine.alive = true;
+          this.ramTimer = 1.7;
           this.hp *= 0.5;
           this.pending = null;
           this.volley = 0;
@@ -194,10 +263,12 @@ export class Boss {
       }
       return 'pod';
     }
-    this.hp -= amount;
+    this.hp -= hit.part === 'engine' ? amount * 2 : amount;
     if (this.hp <= 0) {
       this.hp = 0;
       this.dying = true;
+      this.engineLights.visible = false;
+      for (const engine of this.engines) engine.alive = false;
       return 'dead';
     }
     return 'body';
@@ -209,33 +280,37 @@ export class Boss {
     props[0].rotation.z += dt * 18;
     props[1].rotation.z -= dt * 18;
     if (this.dying) return;
-    this.place(dt);
+    if (this.podsAlive) this.pursue(dt, player);
 
     this.flash = Math.max(0, this.flash - dt);
     if (!player.alive || player.integrity <= 0) {
       this.pending = null;
       this.volley = 0;
       this.attackTimer = 1.5;
+      this.ram = 'recover';
+      this.ramTimer = 2;
       this.model.podMaterial.emissiveIntensity = 0;
       for (const w of this.model.warnings) w.visible = false;
       return;
     }
 
     if (!this.podsAlive) {
-      this.attackTimer -= dt;
-      if (this.attackTimer <= 0 && player.alive) {
-        let escorts = 0;
-        for (const e of enemies.all) if (e.alive && (e.kind === 'dart' || e.kind === 'glider')) escorts++;
-        for (let i = escorts; i < 2; i++) {
-          this.local(i ? 4 : -4, -1.8, -2, this.tmp);
-          enemies.spawn(i ? 'dart' : 'glider', this.tmp, this.scaleHp);
-        }
-        this.attackTimer = 12;
-      }
+      this.finalPass(dt, player, ev);
       this.model.body.scale.setScalar(1 + this.flash * 0.25);
       return;
     }
     const enraged = this.podsAlive <= 2;
+    // One dart after the first pod, another after the third. Never refill.
+    this.escortDelay -= dt;
+    const allowance = this.podsAlive === 1 ? 2 : this.podsAlive < 4 ? 1 : 0;
+    if (this.escortsSent < allowance && this.escortDelay <= 0 && !enemies.aliveCount) {
+      const side = this.podHp[0] || this.podHp[1] ? -1 : 1;
+      this.local(side * 6, -1.7, -3, this.tmp);
+      if (this.tmp.distanceToSquared(player.pos) > 14 ** 2 && enemies.spawn('dart', this.tmp, this.scaleHp)) {
+        this.escortsSent++;
+        this.escortDelay = 10;
+      }
+    }
     // telegraph / attack state machine
     if (this.pending) {
       this.telegraphT -= dt;
@@ -247,7 +322,7 @@ export class Boss {
         w.scale.setScalar(1.4 + pulse * 0.5);
       }
       if (this.telegraphT <= 0) {
-        if (this.pending === 'rockets') { this.volley = 2; this.volleyTimer = 0; }
+        if (this.pending === 'rockets') { this.volley = enraged ? 2 : 1; this.volleyTimer = 0; }
         else this.fireBarrage(player, weapons, enraged);
         ev.fired();
         this.pending = null;
@@ -257,23 +332,10 @@ export class Boss {
     } else {
       this.attackTimer -= dt;
       if (this.attackTimer <= 0 && player.alive) {
-        const cycle: ('rockets' | 'barrage' | 'minions')[] = ['barrage', 'rockets', 'minions', 'barrage', 'rockets'];
-        const next = cycle[this.attackIdx++ % cycle.length];
-        if (next === 'minions') {
-          let minions = 0;
-          for (const e of enemies.all) if (e.alive && e.kind === 'minion') minions++;
-          const drop = Math.min(2 + (enraged ? 1 : 0), 4 - minions);
-          for (let i = 0; i < drop; i++) {
-            this.local((i - 0.5) * 3, -1.5, -1, this.tmp);
-            enemies.spawn('minion', this.tmp, this.scaleHp);
-          }
-          this.attackTimer = enraged ? 2.0 : 2.8;
-        } else {
-          this.pending = next;
-          this.telegraphT = next === 'rockets' ? 1.1 : 1.25;
-          ev.telegraph(next);
-          this.attackTimer = (enraged ? 2.6 : 3.6) + this.telegraphT;
-        }
+        this.pending = this.attackIdx++ % 2 ? 'rockets' : 'barrage';
+        this.telegraphT = this.pending === 'rockets' ? 1.6 : 1.25;
+        ev.telegraph(this.pending);
+        this.attackTimer = enraged ? 3.4 : 4.7;
       }
     }
     if (this.volley > 0) {
@@ -288,7 +350,8 @@ export class Boss {
           this.dir.y -= 0.1;
           this.tmp2.subVectors(player.pos, this.tmp).normalize();
           this.dir.add(this.tmp2).normalize();
-          weapons.fire('rocket', this.tmp, this.dir, 22, player.carrierDamage, 4.5, 0xffffff, player, 0, 1.25);
+          // Scale steering with speed to preserve the turning radius.
+          weapons.fire('rocket', this.tmp, this.dir, 22 * MISSILE_SPEED_SCALE, player.carrierDamage, 4.5, 0xffffff, player, 0, 1.25 * MISSILE_SPEED_SCALE);
           fx.emit('flame', this.tmp, 4);
           fx.emit('smoke', this.tmp, 5);
           fx.emit('spark', this.tmp, 9, this.dir);
@@ -301,6 +364,52 @@ export class Boss {
     return;
   }
 
+  // Lock the flight line before the warning. No steering during a charge.
+  private finalPass(dt: number, player: Player, ev: BossEvents) {
+    this.ramTimer -= dt;
+    if (this.ramTimer <= 0) {
+      if (this.ram === 'recover') {
+        this.ram = 'turn';
+        this.ramTimer = 1.8;
+        this.ramGoal.copy(player.pos);
+        this.ramGoal.y = THREE.MathUtils.clamp(this.ramGoal.y, 7.5, 12);
+        ev.telegraph('ram');
+      } else if (this.ram === 'turn') {
+        this.ram = 'charge';
+        this.ramTimer = 1.65;
+        ev.fired();
+      } else {
+        this.ram = 'recover';
+        this.ramTimer = 3.8;
+      }
+    }
+    if (this.ram === 'charge' && (
+      (Math.abs(this.pos.x) >= 55.9 && this.pos.x * this.fwd.x > 0) ||
+      (Math.abs(this.pos.z) >= 35.9 && this.pos.z * this.fwd.z > 0))) {
+      this.ram = 'recover';
+      this.ramTimer = 3.8;
+    }
+    if (this.ram !== 'charge') {
+      const turning = this.ram === 'turn';
+      const goal = turning ? this.ramGoal : this.tmp.set(0, 10, 0);
+      this.dir.subVectors(goal, this.pos);
+      const yaw = Math.atan2(this.fwd.x, this.fwd.z);
+      const delta = Math.atan2(this.dir.x, this.dir.z) - yaw;
+      const limit = dt * (turning ? 2.4 : 0.95);
+      const angle = yaw + THREE.MathUtils.clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -limit, limit);
+      const slope = this.dir.y / Math.max(8, Math.hypot(this.dir.x, this.dir.z));
+      this.fwd.set(Math.sin(angle), THREE.MathUtils.clamp(slope, -0.17, 0.17), Math.cos(angle)).normalize();
+    }
+    const speed = this.ram === 'charge' ? 23 : this.ram === 'turn' ? 1 : 5;
+    this.tmp2.copy(this.pos);
+    this.pos.addScaledVector(this.fwd, speed * dt);
+    this.pos.x = THREE.MathUtils.clamp(this.pos.x, -56, 56);
+    this.pos.z = THREE.MathUtils.clamp(this.pos.z, -36, 36);
+    this.pos.y = THREE.MathUtils.clamp(this.pos.y, 7.5, 12);
+    this.vel.subVectors(this.pos, this.tmp2).divideScalar(dt || 1);
+    this.syncPose(0, dt);
+  }
+
   private fireBarrage(player: Player, weapons: Weapons, enraged: boolean) {
     for (let i = 0; i < 4; i++) {
       if (this.podHp[i] <= 0) continue;
@@ -311,7 +420,7 @@ export class Boss {
       const spread = i % 2 ? 0.26 : 0.08;
       for (const offset of [-spread, spread]) {
         this.dir.set(Math.sin(yaw + offset) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw + offset) * Math.cos(pitch));
-        weapons.fire('rocket', this.tmp, this.dir, enraged ? 30 : 28, player.carrierDamage, 3.2);
+        weapons.fire('rocket', this.tmp, this.dir, (enraged ? 30 : 28) * MISSILE_SPEED_SCALE, player.carrierDamage, 3.2);
       }
     }
   }

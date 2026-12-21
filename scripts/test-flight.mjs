@@ -125,11 +125,90 @@ try {
     const g = window.__pp.game, b = g.boss;
     window.step(2);
     if (g.cinema.kind) throw new Error('skip entrance');
-    for (let i = 0; i < 4; i++) {
-      b.damage({ part: 'pod', index: i }, 50, g.fx, g.podDestroyed);
-      if (b.hp !== (i === 3 ? 130 : 260)) throw new Error('launcher ' + i);
+    const p = g.player;
+    if (Math.abs(b.vel.length() - 5.18) > 0.01) throw Error('carrier speed');
+    const checkRockets = (count, speed) => {
+      const rockets = g.weapons.shots.rocket.filter(s => s.active);
+      if (rockets.length !== count || rockets.some(s => Math.abs(s.vel.length() - speed) > 0.01))
+        throw Error('rocket speed ' + speed);
+      g.weapons.clear();
+    };
+    b.fireBarrage(p, g.weapons, false);
+    checkRockets(8, 70);
+    b.fireBarrage(p, g.weapons, true);
+    checkRockets(8, 75);
+    b.volley = 1;
+    b.volleyTimer = 0;
+    window.step();
+    checkRockets(4, 55);
+    p.invuln = 0;
+    const start = p.pos.clone();
+    const rival = g.enemies.spawn('dart', start.clone(), 4);
+    window.step();
+    if (rival.alive || p.integrity !== p.maxIntegrity / 2) throw Error('plane collision');
+    p.heal(p.maxIntegrity);
+    for (let i = 0; i < 3; i++) {
+      p.pos.copy(b.pos);
+      window.step();
+      if (p.integrity !== p.maxIntegrity / 2) throw Error('carrier contact ' + i);
     }
-    b.damage({ part: 'body' }, 130, g.fx, g.podDestroyed);
+    p.pos.copy(start);
+    p.heal(p.maxIntegrity);
+    for (let i = 0; i < 3; i++) g.weapons.fire('rocket', p.pos, p.fwd, 55, 50);
+    window.step();
+    if (p.integrity !== 50) throw Error('one hit per missile cluster');
+    p.heal(p.maxIntegrity);
+    p.pos.set(0, 10, 0);
+    const advanceBoss = frames => {
+      for (let n = 0; n < frames; n++) {
+        b.update(1/60, p, g.weapons, g.enemies, g.fx, { telegraph() {}, fired() {} });
+        if (g.enemies.aliveCount > 1) throw Error('escort overlap');
+      }
+    };
+    const pod = index => b.damage({ part: 'pod', index }, 50, g.fx, g.podDestroyed);
+    b.attackTimer = 0;
+    b.attackIdx = 1;
+    advanceBoss(75);
+    if (!b.warning.includes('MISSILE LOCK')) throw Error('missile warning');
+    advanceBoss(25);
+    checkRockets(4, 55);
+    pod(0);
+    advanceBoss(1);
+    if (g.enemies.aliveCount !== 1) throw Error('first escort');
+    pod(1);
+    advanceBoss(1);
+    if (b.vel.length() < 6 || b.hp !== 260) throw Error('rage');
+    pod(2);
+    const beforeChase = b.pos.distanceTo(p.pos);
+    advanceBoss(610);
+    if (b.pos.distanceTo(p.pos) >= beforeChase / 2) throw Error('carrier pursuit');
+    // Move out of the escort spawn exclusion zone after the carrier closes in.
+    p.pos.set(-40, 10, -18);
+    g.enemies.clear();
+    advanceBoss(1);
+    if (g.enemies.aliveCount !== 1) throw Error('second escort');
+    g.enemies.clear();
+    advanceBoss(620);
+    p.pos.set(10, 10, 0);
+    if (g.enemies.aliveCount) throw Error('extra escort');
+    pod(3);
+    g.weapons.clear();
+    advanceBoss(110);
+    if (!b.warning.includes('RAM') || b.hp !== 130) throw Error('ram warning');
+    p.pos.set(25, 10, 25);
+    advanceBoss(110);
+    if (b.vel.length() < 22) throw Error('charge');
+    const heading = b.fwd.clone();
+    advanceBoss(20);
+    if (!heading.equals(b.fwd)) throw Error('steering during charge');
+    advanceBoss(80);
+    if (b.warning || g.enemies.aliveCount) throw Error('recovery');
+    const engine = b.engines[0].pos;
+    const hit = b.hitTest(engine, engine);
+    if (hit?.part !== 'engine') throw Error('weak point');
+    b.damage(hit, 5, g.fx, g.podDestroyed);
+    if (b.hp !== 120) throw Error('engine bonus');
+    b.damage({ part: 'body' }, 120, g.fx, g.podDestroyed);
     window.step(2);
     if (g.cinema.kind !== 'crash') throw new Error('boss destruction');
     window.step(335);

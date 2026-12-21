@@ -73,6 +73,85 @@ export function sheetPrint(id: SkinId) {
         c.fillStyle = row%2 ? '#0c7165' : '#07504d'; c.fill(); c.stroke();
       }
     }
+  } else if (id === 'race' || id === 'berry') {
+    const race = id === 'race';
+    fill(race ? '#fff9d8' : '#ffe2dc');
+    for (let i=0;i<18;i++) for (let j=0;j<18;j++) {
+      c.fillStyle = race ? (i+j)%2 ? '#152032' : '#fff9d8' : ['#ffe2dc','#fa8091','#b10a42'][i%2+j%2];
+      c.fillRect(i*30,j*30,30,30);
+    }
+    for (const x of [166,346]) {
+      c.fillStyle = race ? '#f33a12' : '#fffadf';
+      c.fillRect(x-12,0,24,512);
+      c.fillRect(x+17,0,4,512);
+    }
+  } else if (id === 'lemon') {
+    fill('#007966');
+    for (let i=0;i<7;i++) for (let j=0;j<7;j++) {
+      c.save(); c.translate(i*86+(j%2)*43,j*76);
+      c.fillStyle='#fff6c7'; c.beginPath(); c.arc(0,0,34,0,2*Math.PI); c.fill();
+      c.fillStyle=(i+j)%2 ? '#ff8823' : '#ffd32d';
+      for(let k=0;k<8;k++) {
+        c.rotate(Math.PI/4); c.beginPath(); c.moveTo(4,1); c.arc(0,0,29,0.05,0.73); c.fill();
+      }
+      c.restore();
+    }
+  } else if (id === 'tiger' || id === 'viper') {
+    const tiger = id === 'tiger';
+    fill(tiger ? '#ff8123' : '#11251a');
+    for(const side of [-1,1]) {
+      c.save(); c.translate(256,0); c.scale(side,1);
+      for(let i=0;i<12;i++) {
+        c.save(); c.translate(0,i*49);
+        c.fillStyle=tiger ? '#291516' : '#a9f224';
+        c.fill(new Path2D(tiger ? 'M0 0 L135 60 62 40 85 60 0 24Z M210 10 L94 25 200 38Z' : 'M0 0 L180 105 170 112 0 25Z'));
+        c.restore();
+      }
+      c.restore();
+    }
+  } else if (id === 'frost') {
+    const ice=['#a5f4ff','#428aca','#2ab0e2','#e7ffff','#2074ab'];
+    for(let i=0;i<9;i++) for(let j=0;j<9;j++) {
+      c.save(); c.translate(i*60,j*60);
+      c.fillStyle=ice[(i+3*j)%5]; c.fillRect(0,0,60,60);
+      c.fillStyle=ice[(i*2+j+2)%5]; c.fill(new Path2D('M0 60 L60 0 60 60Z')); c.restore();
+    }
+  } else if (id === 'cosmos') {
+    const sky=c.createLinearGradient(105,0,420,512);
+    ['#130e36','#352888','#a648be','#260f58','#090d39'].forEach((v,i)=>sky.addColorStop(i/4,v));
+    c.fillStyle=sky; c.fillRect(0,0,512,512);
+    c.fillStyle='#fffad7';
+    for(let i=1;i<490;i++) {
+      c.save(); c.translate((i*197)%512,(i*i*37+i*5)%509);
+      if(i%13) c.fillRect(0,0,2,2);
+      else c.fill(new Path2D('M0 -13 L2 -2 10 0 2 2 0 13 -2 2 -10 0 -2 -2Z'));
+      c.restore();
+    }
+  } else if (id === 'koi') {
+    fill('#ffeece');
+    for(let i=0;i<58;i++) {
+      c.fillStyle=i%3 ? '#db3922' : '#16223b';
+      c.beginPath(); c.ellipse(i*173%512,i*i*23%511,18+i%27,15+i%19,i,0,Math.PI*2); c.fill();
+    }
+    c.strokeStyle='#e7b05a'; c.lineWidth=2;
+    for(let j=0;j<24;j++) for(let i=0;i<12;i++){
+      c.beginPath(); c.arc(i*48+(j%2)*24,j*22,24,0,Math.PI); c.stroke();
+    }
+  } else if (id === 'circuit' || id === 'deco') {
+    const wire=id==='circuit';
+    fill(wire ? '#062443' : '#161221');
+    c.strokeStyle=wire ? '#17ffcd' : '#ffcd66';
+    for(const side of [-1,1]) {
+      c.save(); c.translate(256,0); c.scale(side,1);
+      for(let i=0;i<17;i++) {
+        c.save(); c.translate(0,i*32-85);
+        c.lineWidth=i%3 ? 2 : 5;
+        c.stroke(new Path2D(wire ? 'M0 0 H44 L84 40 H145 L190 85 H256' : 'M0 0 L85 90 140 35 220 115 256 79'));
+        c.beginPath(); c.arc(wire?145:85,wire?40:90,6,0,Math.PI*2); c.stroke();
+        c.restore();
+      }
+      c.restore();
+    }
   } else if (id !== 'plain') {
     const [base,shade,trim] = {
       dart:['#90132c','#fc4936','#fff5cc'], glider:['#1166ab','#81dcff','#fffdf1'],
